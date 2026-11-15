@@ -963,3 +963,79 @@ class TestHashSearchStrategy:
 
             # Should return empty list on error
             assert results == []
+
+
+@pytest.mark.skipif(not VALKEY_AVAILABLE, reason="valkey and orjson not installed")
+class TestVectorSearchDocFilter:
+    """A filtered vector search keeps the hits whose value matches the filter."""
+
+    VALUE = {"color": "red", "text": "doc one"}
+
+    def _hash_data(self, as_bytes: bool) -> dict:
+        # The client returns bytes keys and values unless decode_responses is set
+        raw = {
+            "value": orjson.dumps(self.VALUE).decode(),
+            "created_at": "2024-01-01T00:00:00",
+            "updated_at": "2024-01-01T00:00:00",
+        }
+        if as_bytes:
+            return {k.encode(): v.encode() for k, v in raw.items()}
+        return raw
+
+    def _doc_and_store(self):
+        from unittest.mock import Mock
+
+        store = Mock()
+        store._build_key = lambda namespace, key: (
+            "langgraph:" + "/".join((*namespace, key))
+        )
+        doc = Mock(id="langgraph:test/doc1", score=0.9)
+        return doc, store
+
+    @pytest.mark.parametrize("as_bytes", [True, False])
+    def test_sync_filter_matches(self, as_bytes):
+        from unittest.mock import Mock
+
+        from langgraph_checkpoint_aws.store.valkey.search.adapters import (
+            DocumentAdapter,
+        )
+
+        doc, store = self._doc_and_store()
+        adapter = Mock()
+        adapter.get_document.return_value = self._hash_data(as_bytes)
+
+        item = DocumentAdapter.parse_vector_search_doc_sync(
+            doc, adapter, store, apply_filters={"color": "red"}
+        )
+        assert item is not None
+        assert item.value == self.VALUE
+        assert (
+            DocumentAdapter.parse_vector_search_doc_sync(
+                doc, adapter, store, apply_filters={"color": "blue"}
+            )
+            is None
+        )
+
+    @pytest.mark.parametrize("as_bytes", [True, False])
+    async def test_async_filter_matches(self, as_bytes):
+        from unittest.mock import AsyncMock, Mock
+
+        from langgraph_checkpoint_aws.store.valkey.search.adapters import (
+            DocumentAdapter,
+        )
+
+        doc, store = self._doc_and_store()
+        adapter = Mock()
+        adapter.get_document = AsyncMock(return_value=self._hash_data(as_bytes))
+
+        item = await DocumentAdapter.parse_vector_search_doc_async(
+            doc, adapter, store, apply_filters={"color": "red"}
+        )
+        assert item is not None
+        assert item.value == self.VALUE
+        assert (
+            await DocumentAdapter.parse_vector_search_doc_async(
+                doc, adapter, store, apply_filters={"color": "blue"}
+            )
+            is None
+        )

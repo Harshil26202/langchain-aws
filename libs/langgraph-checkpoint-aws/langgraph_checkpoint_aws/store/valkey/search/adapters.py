@@ -334,22 +334,6 @@ class DocumentAdapter:
             if not doc_data or not isinstance(doc_data, dict):
                 return None
 
-            # Apply filters if provided
-            if apply_filters:
-                # Extract value from hash fields
-                value_json = doc_data.get("value")
-                if not value_json:
-                    return None
-
-                try:
-                    value_data = DocumentProcessor.parse_document_value(
-                        {"value": value_json}
-                    )
-                    if not FilterProcessor.apply_filters(value_data, apply_filters):
-                        return None
-                except Exception:
-                    return None
-
             # Convert hash fields to document
             document = DocumentProcessor.convert_hash_to_document(doc_data)
             if document is None:
@@ -358,6 +342,14 @@ class DocumentAdapter:
             # Parse value
             parsed_value = DocumentProcessor.parse_document_value(document)
             if parsed_value is None:
+                return None
+
+            # Filter the parsed value. Reading doc_data["value"] directly missed it
+            # when the client returns bytes keys, as it does by default, so every hit
+            # of a filtered vector search was dropped.
+            if apply_filters and not FilterProcessor.apply_filters(
+                parsed_value, apply_filters
+            ):
                 return None
 
             # Parse timestamps
@@ -416,21 +408,6 @@ class DocumentAdapter:
             if not doc_data or not isinstance(doc_data, dict):
                 return None
 
-            # Apply filters if provided
-            if apply_filters:
-                value_json = doc_data.get("value")
-                if not value_json:
-                    return None
-
-                try:
-                    value_data = DocumentProcessor.parse_document_value(
-                        {"value": value_json}
-                    )
-                    if not FilterProcessor.apply_filters(value_data, apply_filters):
-                        return None
-                except Exception:
-                    return None
-
             # Convert hash fields to document
             document = DocumentProcessor.convert_hash_to_document(doc_data)
             if document is None:
@@ -439,6 +416,14 @@ class DocumentAdapter:
             # Parse value
             parsed_value = DocumentProcessor.parse_document_value(document)
             if parsed_value is None:
+                return None
+
+            # Filter the parsed value. Reading doc_data["value"] directly missed it
+            # when the client returns bytes keys, as it does by default, so every hit
+            # of a filtered vector search was dropped.
+            if apply_filters and not FilterProcessor.apply_filters(
+                parsed_value, apply_filters
+            ):
                 return None
 
             # Parse timestamps
